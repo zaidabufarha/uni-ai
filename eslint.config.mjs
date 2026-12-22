@@ -70,6 +70,39 @@ const impure = [
   { selector: "JSXElement, JSXFragment", message: "rules/ has no React." },
 ];
 
+const isFromAuthorizeFile = (context, node) => {
+  const reference = context.sourceCode.getScope(node).references.find(({ identifier }) => identifier === node);
+  return /\.authorize(\.ts)?$/.test(reference?.resolved?.defs[0]?.parent?.source?.value ?? "");
+};
+
+const fieldProblem = (context, property) => {
+  if (property.type !== "Property" || property.computed) return "Write each defineAction field out, with no spread or computed key.";
+  const isAuthorize = (property.key.name ?? property.key.value) === "authorize";
+  return isAuthorize && !isFromAuthorizeFile(context, property.value) && "Import authorize from an *.authorize.ts file.";
+};
+
+// Stryker mutates *.authorize.ts, so a permission check written anywhere else would go unproven.
+const importedAuthorize = {
+  create: (context) => ({
+    "ImportSpecifier[imported.name='defineAction'][local.name!='defineAction']"(node) {
+      context.report({ node, message: "Do not rename defineAction." });
+    },
+    "Identifier[name='defineAction']"(node) {
+      const { parent } = node;
+      if (/^(Import|Export|Function)/.test(parent.type)) return;
+      const [definition] = parent.type === "CallExpression" && parent.callee === node ? parent.arguments : [];
+      if (definition?.type !== "ObjectExpression") {
+        context.report({ node, message: "Call defineAction directly, with an object literal." });
+        return;
+      }
+      for (const property of definition.properties) {
+        const message = fieldProblem(context, property);
+        if (message) context.report({ node: property, message });
+      }
+    },
+  }),
+};
+
 const restrict = (...rules) => ({ "no-restricted-syntax": ["error", ...rules] });
 
 export default defineConfig(
@@ -80,7 +113,7 @@ export default defineConfig(
     // Makes every eslint-disable comment inert and reports it, which `--max-warnings 0` turns into a failure.
     linterOptions: { noInlineConfig: true },
     languageOptions: { parserOptions: { projectService: true } },
-    plugins: { "better-tailwindcss": betterTailwind },
+    plugins: { "better-tailwindcss": betterTailwind, portal: { rules: { "imported-authorize": importedAuthorize } } },
     settings: { "better-tailwindcss": { entryPoint: "app/globals.css" } },
     rules: {
       "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
@@ -93,6 +126,7 @@ export default defineConfig(
         "error",
         { restrict: [{ pattern: "[\\[(]", message: "Arbitrary Tailwind value. Use a theme token." }] },
       ],
+      "portal/imported-authorize": "error",
       complexity: ["error", 10],
       "max-lines": ["error", 250],
       "max-lines-per-function": ["error", 50],
@@ -113,7 +147,10 @@ export default defineConfig(
     },
   },
   { files: [...CONFIGS, "env.ts"], rules: restrict(...everywhere, rawControls) },
-  { files: ["db/generated/**"], rules: { "max-lines": "off" } },
+  {
+    files: ["db/generated/**"],
+    rules: { "max-lines": "off", "@typescript-eslint/no-redundant-type-constituents": "off" },
+  },
   {
     files: TESTS,
     rules: restrict(...everywhere, envAccess, rawControls, {

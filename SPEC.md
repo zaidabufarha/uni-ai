@@ -41,12 +41,16 @@ Use the latest stable versions when phase 0 starts, then pin them exactly. The A
 ```
 app/        pages and layouts
 actions/    every write
-queries/    every read
+queries/    every read. *.query.ts takes the current transaction, *.read.ts opens one
 rules/      pure functions
 assistant/  tools, prompt, SQL guard, Decision 2
 ui/         buttons, inputs, cards, dialogs
-db/         migrations, generated types, withActor
+db/         generated types, withActor, sessions, setup scripts
 examples/   approved worked examples
+supabase/   Supabase config, migrations, seed
+env.ts      every environment variable, parsed with Zod
+proxy.ts    refreshes the session cookie, never a permission check
+instrumentation.ts  refuses to start with an unsafe setting
 ```
 
 ## 3. Accounts
@@ -170,8 +174,9 @@ Constraints that hold even if the code is wrong:
 | Admin | `createUser`, `importUsers`, `changeEmail`, `disableUser`, `grantRole`, `revokeRole`, `sendPasswordReset`. Limited to student, TA and instructor |
 | Owner | All of the above, plus the same account actions for admins and registrars |
 
-- `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`, enforced by lint or types.
-- Queries take the current transaction as an argument. An action never calls a query that opens its own.
+- `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`. The only file it may import from `actions/` is `actions/proposals.ts`, whose types have no `run`.
+- `queries/` has two kinds of file. `*.query.ts` takes the current transaction as an argument. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second.
+- `authorize` is always imported from an `*.authorize.ts` file, so mutation tests cover every permission check. An inline one fails lint.
 - Expected failures come back as typed results, such as `section_full` or `missing_prereq`. They are not thrown.
 - Bulk actions show every affected row before running and save all or nothing. Limit: 200 rows from the assistant.
 - `submitAssignment` is UI only, because the assistant never touches student work.
@@ -388,20 +393,19 @@ The student homepage shows the next class, what is due with its weight, anything
 
 ## 13. Code quality
 
-Every rule here fails CI. All of it is set up before any feature code. `main` accepts changes only through a PR with passing checks, and only the project lead merges.
+Every rule here fails CI. All of it is set up before any feature code. `main` accepts changes only through a PR with passing checks. An agent may merge its own PR, with a merge commit, once a fresh agent that did not write it has reviewed it against this file and `CLAUDE.md`, every real problem is fixed, and the required checks are green.
 
 | Area | Rule |
 |---|---|
 | Types | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; typescript-eslint's strict type-checked set; no `any`, `!`, or `as` except `as const` |
-| Boundaries | Zod on forms, tool calls, CSVs and env vars. dependency-cruiser enforces section 2's folders and bans cycles |
+| Boundaries | Zod on forms, tool calls, CSVs and env vars. dependency-cruiser enforces section 2's folders and bans cycles. `proxy.ts` may import one session helper from `db/` and nothing else |
 | Size | Files 250 lines, functions 50, complexity 10. Generated files and migrations are exempt |
-| Dead or copied code | knip and jscpd |
+| Dead or copied code | knip and jscpd. Generated types and migrations are exempt |
 | Errors | No floating promises, empty catches, `console.log` or TODO comments |
 | Styling | Theme tokens only, no arbitrary values, `clsx` for conditions, no raw `<button>` or `<input>` outside `ui/` |
 | Suppressions | No `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `.skip` or `.only` |
-| Protected files | Listed in `CLAUDE.md`. A CI job called `protected-files` fails when a PR changes one, and lists them. It is not a required check: the project lead reads the change, then decides whether to merge |
-
-Each PR is also reviewed by a fresh agent that did not write it.
+| Locked files | Listed in `CLAUDE.md`. A required CI job called `locked-files` fails when a PR changes one, or adds a top-level folder or root code file that section 2 does not list. It always runs the version on `main` |
+| Protected files | Listed in `CLAUDE.md`. A CI job called `protected-files` warns when a PR changes one. It is not a required check: the PR lists each change and why |
 
 ## 14. Tests
 
