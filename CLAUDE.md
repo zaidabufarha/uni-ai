@@ -28,6 +28,9 @@ Ladder adapted from [Ponytail](https://github.com/DietrichGebert/ponytail) (MIT,
 ## Hard rules
 
 - All writes go through `defineAction()` in `actions/`. All reads go through `queries/`.
+- `*.query.ts` takes the current transaction. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second. From `db/`, a `*.query.ts` file may import only `db/generated/` and `db/schema.ts`.
+- Import every `authorize` from an `*.authorize.ts` file in `actions/`. Never write one inline.
+- `proxy.ts` may import `db/refresh-session.ts` and nothing else.
 - `rules/` is pure: no React, Next, database, clock or randomness. Pass `now` in.
 - The user ID and role come from the session. Never from the model, a form or a URL.
 - Lock order: students by ID, then sections by ID. Never the reverse.
@@ -37,11 +40,19 @@ Ladder adapted from [Ponytail](https://github.com/DietrichGebert/ponytail) (MIT,
 - Style with theme tokens and `clsx`. No raw hex, no arbitrary values, no class strings built from templates.
 - Comments explain why, in one line. Never what.
 
-## Files you may not change without the project lead's approval
+## Locked files
 
-`CLAUDE.md`, `SPEC.md`, `examples/`, `.github/`, and every lint, TypeScript, Stryker, knip, jscpd, dependency-cruiser, Vitest, Playwright and PostCSS config, `pnpm-workspace.yaml`, and the `scripts` in `package.json`. New dependencies also need approval.
+`CLAUDE.md`, `SPEC.md`, `.claude/settings.json`, and the ESLint, TypeScript, dependency-cruiser, knip, jscpd and Stryker configs. The required `locked-files` CI job fails if a PR changes one, or adds a top-level folder or root code file that `SPEC.md` section 2 does not list. If one of them has to change, stop and ask.
 
-The `protected-files` CI job flags these changes. Never merge a PR, including your own. Only the project lead merges.
+## Protected files
+
+`.github/`, the `scripts` in `package.json`, and the Vitest, Playwright, PostCSS and `pnpm-workspace.yaml` configs. You may change these. List each change and why in the PR. The `protected-files` CI job warns about them and is not required.
+
+`examples/` needs the project lead's approval. So does any new package that `SPEC.md` does not name.
+
+## Merging
+
+You may merge your own PR, with a merge commit, once a fresh agent that did not write it has reviewed it against `SPEC.md` and this file, you have fixed every real problem, and the required checks are green.
 
 Never use `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `.skip` or `.only`. If a rule or an approved example looks wrong, stop and say why. Do not work around it.
 
@@ -60,6 +71,8 @@ Never use `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `.skip` or `.only`
 | Command | Does |
 |---|---|
 | `pnpm db:start` / `pnpm db:reset` | Local Supabase in Docker / rebuild and seed |
+| `pnpm db:types` | Regenerate the database types after a new migration |
+| `pnpm setup:owner` | Create the owner. Works only when there is none |
 | `pnpm dev` | Run the app |
 | `pnpm check` | Everything CI runs on each push |
 | `pnpm test:race` | 200 rounds of 50 students |

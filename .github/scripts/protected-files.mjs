@@ -1,12 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-// Keep in step with "Files you may not change" in CLAUDE.md.
+// Keep in step with "Protected files" in CLAUDE.md. locked-files.mjs covers the locked ones.
 const PROTECTED = [
-  /^(CLAUDE|SPEC)\.md$/,
   /^(examples|\.github)\//,
-  /(^|\/)(\.eslintrc|eslint\.config\.|tsconfig[^/]*\.json$)/,
-  /(^|\/)\.?(stryker|knip|jscpd|dependency-cruiser)[^/]*$/,
   /(^|\/)(vitest\.(config|setup)|playwright\.config|postcss\.config)\.[^/]+$/,
   /^pnpm-workspace\.yaml$/,
 ];
@@ -39,6 +36,6 @@ for (const file of files) console.error(`Protected file changed: ${file}`);
 for (const name of added) console.error(`New dependency: ${name}`);
 for (const name of scripts) console.error(`package.json script changed: ${name}`);
 if (files.length + added.length + scripts.length > 0) {
-  console.error("These need the project lead's approval. See CLAUDE.md.");
+  console.error("List each one and why in the PR. See CLAUDE.md for the ones that need approval first.");
   process.exitCode = 1;
 }

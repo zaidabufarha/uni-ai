@@ -1,0 +1,19 @@
+name: Locked files
+# pull_request_target takes this file and the script from main, so a PR cannot edit its own judge.
+# Never check out or run the PR's code here.
+on: pull_request_target
+permissions:
+  contents: read
+jobs:
+  locked-files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git fetch origin "$HEAD_SHA" && node .github/scripts/locked-files.mjs "$HEAD_SHA"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

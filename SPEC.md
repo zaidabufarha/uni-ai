@@ -41,12 +41,16 @@ Use the latest stable versions when phase 0 starts, then pin them exactly. The A
 ```
 app/        pages and layouts
 actions/    every write
-queries/    every read
+queries/    every read. *.query.ts takes the current transaction, *.read.ts opens one
 rules/      pure functions
-assistant/  tools, prompt, SQL guard, Decision 2
+assistant/  tools, prompt, Decision 2
 ui/         buttons, inputs, cards, dialogs
-db/         migrations, generated types, withActor
+db/         generated types, withActor, sessions, SQL guard, setup scripts
 examples/   approved worked examples
+supabase/   Supabase config, migrations, seed
+env.ts      every environment variable, parsed with Zod
+proxy.ts    refreshes the session cookie, never a permission check
+instrumentation.ts  refuses to start with an unsafe setting. May import db/ and env.ts
 ```
 
 ## 3. Accounts
@@ -122,7 +126,7 @@ Every table has RLS on, an audit trigger, and `created_at`. Nothing academic is 
 | `students` | Person, major. This is the row we lock |
 | `credit_exceptions` | Student, term, new minimum or maximum, by whom, reason |
 | `terms` | Type (fall, spring, summer), dates, registration windows, minimum and maximum credits, status |
-| `courses`, `prerequisites` | Catalog, and "needs X with at least grade Y" |
+| `courses`, `prerequisites` | Catalog, and "needs X" |
 | `sections`, `meetings` | Course, term, capacity, `seats_taken`; days, times, room |
 | `section_staff` | Instructor or TA for a section |
 | `seat_reservations` | Seats held for a group until a date |
@@ -131,7 +135,7 @@ Every table has RLS on, an audit trigger, and `created_at`. Nothing academic is 
 | `holds` | Who, by whom, reason |
 | `record_corrections` | Proposed change, proposer, decision, decided by |
 | `degree_rules` | Requirements per major, as data |
-| `assignments`, `extensions` | Weight, due date, late policy, file types; per-student due dates |
+| `assignments`, `extensions` | Weight, due date, file types; per-student due dates |
 | `submissions` | Version, storage path, submitted at |
 | `scores` | Score, rubric, feedback, released at |
 | `announcements` | Section, text |
@@ -170,8 +174,9 @@ Constraints that hold even if the code is wrong:
 | Admin | `createUser`, `importUsers`, `changeEmail`, `disableUser`, `grantRole`, `revokeRole`, `sendPasswordReset`. Limited to student, TA and instructor |
 | Owner | All of the above, plus the same account actions for admins and registrars |
 
-- `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`, enforced by lint or types.
-- Queries take the current transaction as an argument. An action never calls a query that opens its own.
+- `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`. The only file it may import from `actions/` is `actions/proposals.ts`, whose types have no `run`.
+- `queries/` has two kinds of file. `*.query.ts` takes the current transaction as an argument. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second. From `db/`, a `*.query.ts` file may import only types: `db/generated/` and `db/schema.ts`.
+- `authorize` is always imported from an `*.authorize.ts` file in `actions/`, so mutation tests cover every permission check. An inline one fails lint.
 - Expected failures come back as typed results, such as `section_full` or `missing_prereq`. They are not thrown.
 - Bulk actions show every affected row before running and save all or nothing. Limit: 200 rows from the assistant.
 - `submitAssignment` is UI only, because the assistant never touches student work.
@@ -211,9 +216,8 @@ One transaction per class:
 | Summer | 3 | 9 |
 
 - **Maximum:** blocks registration.
-- **Minimum:** cannot block registration, since everyone starts at zero. While the window is open, being under it shows a warning. Once the window closes, a drop that would take someone below it is blocked.
+- **Minimum:** never blocks anything. While registration is open, being under it shows a warning. After that, anyone under it is listed for the registrar.
 - Dropping every summer class is allowed, because summer is optional.
-- Anyone still under the minimum when the term starts, for any reason, is listed for the registrar.
 - A registrar can set a different minimum or maximum for one student and term, with a reason.
 
 ### Instructor adds a student
@@ -223,15 +227,15 @@ One transaction per class:
 - **Can skip:** prerequisites, with a reason, and the registration window.
 - **Cannot skip:** holds, time conflicts, maximum credits and capacity. The result names what is in the way. A registrar can override holds, set a credit exception, and raise capacity.
 - **Full section:** offers the waitlist, and the skipped prerequisite carries over.
-- The student gets a notice, and can drop the class as usual.
+- The student gets a notice, and can drop the class while registration is open.
 
 ### Conditional enrollment
 
 A class in progress counts as a met prerequisite, and the enrollment is marked conditional on it.
 
-- Final grade meets the prerequisite's minimum: the condition clears.
-- Below the minimum, before the term starts: the enrollment is dropped and the seat goes to the waitlist.
-- Below the minimum after the term starts, or no grade by then: keep the seat and flag it to the instructor.
+- D or better: the condition clears.
+- F, before the term starts: the enrollment is dropped and the seat goes to the waitlist.
+- F after the term starts, or no grade by then: keep the seat and flag it to the instructor.
 
 ### Waitlist
 
@@ -239,11 +243,14 @@ A class in progress counts as a met prerequisite, and the enrollment is marked c
 - While anyone eligible is waiting, a freed seat goes to them. Direct registration is refused and offers the waitlist.
 - Promotion is its own transaction. Pick a candidate without a lock, lock that student, lock the section, check everything again. If they no longer qualify, skip them and record why.
 - It runs after every drop, capacity change and conditional failure. A daily job catches anything missed.
+- Promotion ignores the registration window and stops when the term starts. From then on, waiting entries no longer hold a seat.
 - Students see their position and how many people ahead of them need it to graduate.
 
 ### Windows and reserved seats
 
-Windows open by credits earned. Reserved seats count as taken for everyone outside the group until the release date.
+Windows open by credits earned. Students drop and swap only while registration is open. After that, only a registrar can do it for them.
+
+Reserved seats count as taken for everyone outside the group until the release date.
 
 ### Corrections to past records
 
@@ -263,7 +270,7 @@ Pure functions in `rules/`. The UI and the assistant both use them.
 | `buildSchedules` | Which combinations fit? Returns the best 3, with the reasons |
 | `explainBlock` | Why can't I register, and who can fix it? |
 
-Degree rules are data: all of a list, N of a list, N credits from a group, at most N at a level, and a minimum grade. A course counts toward one requirement unless a rule says it may be shared. Seed three fictional majors: Computer Science, Statistics and Business.
+Degree rules are data, of three kinds only: all of a list, N of a list, and N credits from a group. A course counts toward one requirement unless a rule says it may be shared. Seed three fictional majors: Computer Science, Statistics and Business.
 
 `buildSchedules` has a limit on combinations tried, and says so if it hits it.
 
@@ -278,25 +285,24 @@ These become tests in `examples/`. **The project lead approves them before phase
 | 3 | Example 1, 5 credits left, target 3.5 | Needs a **3.66** average |
 | 4 | Example 1, 5 credits left, target 3.9 | **Impossible**: needs 4.86 |
 | 5 | Assignments 40% at 85, midterm 25% at 78, final 35%, target 80 | Needs **75.8** on the final, rounded up |
-| 6 | Score 90, 10% of the score lost per started day, 25 hours late | 2 days, so **72** |
+| 6 | Nothing submitted by the deadline, no extension | Score **0**, uploads closed |
 | 7 | One class ends 11:00, another starts 11:00 | **No conflict** |
-| 8 | "2 of STAT 210, MATH 221, CS 330, CS 340, CS 350, at most one at 200 level", has STAT 210 and MATH 221 | Only one counts. **1 left**, at 300 level |
+| 8 | "Any 2 of CS 330, CS 340, CS 350", has CS 330 | **1 left** |
 | 9 | CS 340 is in both the core and an elective list | Counts **once**, in the core |
 | 10 | CS 301 needs CS 201, student is taking CS 201 now | Registers, **conditional** |
 | 11 | CS 301 needs CS 201, no record of it | **Blocked**. Names the section's instructor and the registrar |
 | 12 | Same as 11, instructor adds them, skipping the prerequisite | **Enrolled**, with the instructor and reason recorded |
-| 13 | D in CS 201, CS 301 sets no minimum | **Registers**, and CS 201's credits count |
-| 14 | D in CS 201, a course needs at least C in it | **Blocked**: "You got a D in CS 201, and this needs a C" |
+| 13 | D in CS 201, CS 301 needs it | **Registers** |
+| 14 | F in CS 201, CS 301 needs it | **Blocked**: "You got an F in CS 201" |
 | 15 | 3-credit class: C the first time, B on the retake | B counts. **3.0** over 3 credits, not 6 |
 | 16 | 3-credit class: B the first time, D on the retake | **B still counts** |
-| 17 | Fall, window closed, 12 credits, drops a 3-credit class | **Blocked**: goes below 12. Names the registrar |
-| 18 | Same as 17, with an exception to 9 | **Dropped** |
+| 17 | Registration closed, student drops a class | **Blocked**. Names the registrar |
+| 18 | Registration open, student drops to 9 credits in fall | **Dropped**, with a warning that the minimum is 12 |
 
 ## 9. Coursework
 
 - **Files** sit in a private bucket. Links are signed and expire in 5 minutes. Limits: 25 MB, and only the types the assignment allows. Every resubmission is kept.
-- **Deadlines** use server time. An extension updates the student's homepage and calendar feed.
-- **Late policy** is set per assignment and applied by code.
+- **Deadlines** use server time. Uploads close at the deadline, and a missing submission scores 0. There is no late work. An extension reopens uploads for that student. An extension updates the student's homepage and calendar feed.
 - **Grading screen:** the submission on the left, rubric, score and feedback on the right, and a key for the next student.
 - **Scores are drafts until released.** Release is for the whole class at once.
 - **Final grades** are calculated from weights, reviewed, then submitted once and locked. Submitting settles conditional enrollments.
@@ -388,20 +394,19 @@ The student homepage shows the next class, what is due with its weight, anything
 
 ## 13. Code quality
 
-Every rule here fails CI. All of it is set up before any feature code. `main` accepts changes only through a PR with passing checks, and only the project lead merges.
+Every rule here fails CI. All of it is set up before any feature code. `main` accepts changes only through a PR with passing checks. An agent may merge its own PR, with a merge commit, once a fresh agent that did not write it has reviewed it against this file and `CLAUDE.md`, every real problem is fixed, and the required checks are green.
 
 | Area | Rule |
 |---|---|
 | Types | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; typescript-eslint's strict type-checked set; no `any`, `!`, or `as` except `as const` |
-| Boundaries | Zod on forms, tool calls, CSVs and env vars. dependency-cruiser enforces section 2's folders and bans cycles |
+| Boundaries | Zod on forms, tool calls, CSVs and env vars. dependency-cruiser enforces section 2's folders and bans cycles. `proxy.ts` may import one session helper from `db/` and nothing else |
 | Size | Files 250 lines, functions 50, complexity 10. Generated files and migrations are exempt |
-| Dead or copied code | knip and jscpd |
+| Dead or copied code | knip and jscpd. Generated types and migrations are exempt |
 | Errors | No floating promises, empty catches, `console.log` or TODO comments |
 | Styling | Theme tokens only, no arbitrary values, `clsx` for conditions, no raw `<button>` or `<input>` outside `ui/` |
 | Suppressions | No `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `.skip` or `.only` |
-| Protected files | Listed in `CLAUDE.md`. A CI job called `protected-files` fails when a PR changes one, and lists them. It is not a required check: the project lead reads the change, then decides whether to merge |
-
-Each PR is also reviewed by a fresh agent that did not write it.
+| Locked files | Listed in `CLAUDE.md`. A required CI job called `locked-files` fails when a PR changes one, or adds a top-level folder or root code file that section 2 does not list. It always runs the version on `main` |
+| Protected files | Listed in `CLAUDE.md`. A CI job called `protected-files` warns when a PR changes one. It is not a required check: the PR lists each change and why |
 
 ## 14. Tests
 
@@ -492,9 +497,9 @@ Each phase merges before the next starts. Tasks inside a phase can run in parall
 |---|---|
 | Grade scale | 4.0, A to D with plus and minus, then F. No A+ or D- |
 | Retakes | The best attempt counts, for the average and for prerequisites. Credits count once. Every attempt stays on the transcript |
-| Lowest passing grade | D. It earns the credits and meets prerequisites, unless a course sets a higher minimum |
-| Dropping a class | Allowed until the term's drop date, then registrar only |
-| Late penalty | A percentage of the score, per started day |
+| Lowest passing grade | D. It earns the credits and always meets prerequisites |
+| Dropping a class | Dropping and swapping are allowed while registration is open, then registrar only |
+| Late work | Not accepted. Uploads close at the deadline |
 | Assistant chat history | Kept while the tab is open, not stored |
 
 **What the project lead supplies:** a GitHub repo, a Vercel account with Supabase added, a Google AI Studio key, and Decision 2 access. Keys go in environment variables, never in chat or the repo.
