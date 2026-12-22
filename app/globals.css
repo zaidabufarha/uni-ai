@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  /* Clears Tailwind's own palette, so only these colours exist. */
+  --color-*: initial;
+  --color-oxblood: #4b0d1b;
+  --color-ink: #2d0911;
+  --color-blush: #f6e6e3;
+  --color-petal: #fbeeeb;
+  --color-rose: #eda79f;
+  --color-garnet: #9c1c33;
+  --color-line: #d9b5b1;
+}

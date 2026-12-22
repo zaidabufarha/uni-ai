@@ -39,7 +39,7 @@ Ladder adapted from [Ponytail](https://github.com/DietrichGebert/ponytail) (MIT,
 
 ## Files you may not change without the project lead's approval
 
-`CLAUDE.md`, `SPEC.md`, `examples/`, `.github/`, and every lint, TypeScript, Stryker, knip, jscpd and dependency-cruiser config. New dependencies also need approval.
+`CLAUDE.md`, `SPEC.md`, `examples/`, `.github/`, and every lint, TypeScript, Stryker, knip, jscpd, dependency-cruiser, Vitest, Playwright and PostCSS config, `pnpm-workspace.yaml`, and the `scripts` in `package.json`. New dependencies also need approval.
 
 The `protected-files` CI job flags these changes. Never merge a PR, including your own. Only the project lead merges.
 

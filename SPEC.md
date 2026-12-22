@@ -170,6 +170,8 @@ Constraints that hold even if the code is wrong:
 | Admin | `createUser`, `importUsers`, `changeEmail`, `disableUser`, `grantRole`, `revokeRole`, `sendPasswordReset`. Limited to student, TA and instructor |
 | Owner | All of the above, plus the same account actions for admins and registrars |
 
+- `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`, enforced by lint or types.
+- Queries take the current transaction as an argument. An action never calls a query that opens its own.
 - Expected failures come back as typed results, such as `section_full` or `missing_prereq`. They are not thrown.
 - Bulk actions show every affected row before running and save all or nothing. Limit: 200 rows from the assistant.
 - `submitAssignment` is UI only, because the assistant never touches student work.
