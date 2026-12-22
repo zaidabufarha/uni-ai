@@ -28,8 +28,8 @@ Ladder adapted from [Ponytail](https://github.com/DietrichGebert/ponytail) (MIT,
 ## Hard rules
 
 - All writes go through `defineAction()` in `actions/`. All reads go through `queries/`.
-- `*.query.ts` takes the current transaction. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second.
-- Import every `authorize` from an `*.authorize.ts` file. Never write one inline.
+- `*.query.ts` takes the current transaction. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second. From `db/`, a `*.query.ts` file may import only `db/generated/` and `db/schema.ts`.
+- Import every `authorize` from an `*.authorize.ts` file in `actions/`. Never write one inline.
 - `proxy.ts` may import `db/refresh-session.ts` and nothing else.
 - `rules/` is pure: no React, Next, database, clock or randomness. Pass `now` in.
 - The user ID and role come from the session. Never from the model, a form or a URL.

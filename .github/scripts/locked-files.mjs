@@ -9,7 +9,7 @@ const LOCKED = [
   /(^|\/)\.?(stryker|knip|jscpd|dependency-cruiser)[^/]*$/i,
 ];
 const ROOT_CODE = /\.([cm]?[jt]sx?|sh|ps1|py|sql)$/i;
-const ROOT_CONFIG = /^\.|\.config\.\w+$/;
+const ROOT_CONFIG = /\.config\.\w+$/;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
 const list = (...args) => git(...args).split("\0").filter(Boolean);

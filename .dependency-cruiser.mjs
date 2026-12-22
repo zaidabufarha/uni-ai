@@ -55,9 +55,23 @@ export default {
     },
     {
       name: "query-files-never-open-a-transaction",
+      comment: "From db/ they may import types only, so no re-export can hand them withActor() or a connection.",
       severity: "error",
       from: { path: `^${QUERY_FILE}` },
-      to: { path: ["^db/with-actor\\.ts$", `^${READ_FILE}`] },
+      to: { path: ["^db/", `^${READ_FILE}`], pathNot: "^db/(generated/|schema\\.ts$)" },
+    },
+    {
+      name: "authorize-files-live-in-actions",
+      comment: "Stryker mutates only actions/**/*.authorize.ts.",
+      severity: "error",
+      from: {},
+      to: { path: "\\.authorize\\.[^.]+$", pathNot: "^actions/.+\\.authorize\\.ts$" },
+    },
+    {
+      name: "instrumentation-only-checks-startup",
+      severity: "error",
+      from: { path: "^instrumentation\\.ts$" },
+      to: { pathNot: "^(db/|env\\.ts$)" },
     },
     {
       name: "proxy-only-refreshes-the-session",
@@ -70,7 +84,7 @@ export default {
       name: "only-known-folders",
       comment: "Code outside the folders in MAY_IMPORT cannot import them, so a new folder cannot dodge the rules.",
       severity: "error",
-      from: { pathNot: `^(${[...Object.keys(MAY_IMPORT), "examples", "e2e"].join("|")})/|^proxy\\.ts$` },
+      from: { pathNot: `^(${[...Object.keys(MAY_IMPORT), "examples", "e2e"].join("|")})/|^(proxy|instrumentation)\\.ts$` },
       to: { path: `^(${Object.keys(MAY_IMPORT).join("|")})/` },
     },
     {

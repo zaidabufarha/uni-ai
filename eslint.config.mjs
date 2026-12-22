@@ -84,8 +84,10 @@ const fieldProblem = (context, property) => {
 // Stryker mutates *.authorize.ts, so a permission check written anywhere else would go unproven.
 const importedAuthorize = {
   create: (context) => ({
-    "ImportSpecifier[imported.name='defineAction'][local.name!='defineAction']"(node) {
-      context.report({ node, message: "Do not rename defineAction." });
+    "ImportSpecifier, ExportSpecifier"(node) {
+      const names = [node.imported ?? node.exported, node.local].map((name) => name.name ?? name.value);
+      if (names.includes("defineAction") && names[0] !== names[1])
+        context.report({ node, message: "Do not rename defineAction." });
     },
     "Identifier[name='defineAction']"(node) {
       const { parent } = node;
@@ -107,6 +109,8 @@ const restrict = (...rules) => ({ "no-restricted-syntax": ["error", ...rules] })
 
 export default defineConfig(
   globalIgnores([".next/", "next-env.d.ts", ".stryker-tmp/", "reports/", "playwright-report/", "test-results/"]),
+  // ESLint skips .jsx unless told otherwise. Matching it here makes any such file an error, since tsconfig excludes it.
+  { files: ["**/*.jsx"] },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   {

@@ -50,7 +50,7 @@ examples/   approved worked examples
 supabase/   Supabase config, migrations, seed
 env.ts      every environment variable, parsed with Zod
 proxy.ts    refreshes the session cookie, never a permission check
-instrumentation.ts  refuses to start with an unsafe setting
+instrumentation.ts  refuses to start with an unsafe setting. May import db/ and env.ts
 ```
 
 ## 3. Accounts
@@ -175,8 +175,8 @@ Constraints that hold even if the code is wrong:
 | Owner | All of the above, plus the same account actions for admins and registrars |
 
 - `defineAction()` exposes `propose` and `run` separately. `assistant/` may only call `propose`. The only file it may import from `actions/` is `actions/proposals.ts`, whose types have no `run`.
-- `queries/` has two kinds of file. `*.query.ts` takes the current transaction as an argument. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second.
-- `authorize` is always imported from an `*.authorize.ts` file, so mutation tests cover every permission check. An inline one fails lint.
+- `queries/` has two kinds of file. `*.query.ts` takes the current transaction as an argument. `*.read.ts` opens one with `withActor()`. `actions/` may import only the first kind, `app/` and `assistant/` only the second. From `db/`, a `*.query.ts` file may import only types: `db/generated/` and `db/schema.ts`.
+- `authorize` is always imported from an `*.authorize.ts` file in `actions/`, so mutation tests cover every permission check. An inline one fails lint.
 - Expected failures come back as typed results, such as `section_full` or `missing_prereq`. They are not thrown.
 - Bulk actions show every affected row before running and save all or nothing. Limit: 200 rows from the assistant.
 - `submitAssignment` is UI only, because the assistant never touches student work.
