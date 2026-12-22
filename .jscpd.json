@@ -1,0 +1,8 @@
+{
+  "threshold": 0,
+  "minTokens": 50,
+  "minLines": 5,
+  "format": ["typescript", "tsx", "javascript", "css"],
+  "reporters": ["console", "threshold"],
+  "ignore": ["**/node_modules/**", "**/.next/**", "**/.stryker-tmp/**", "**/reports/**", "db/generated/**"]
+}
