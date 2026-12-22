@@ -168,3 +168,4 @@ export default defineConfig(
     languageOptions: { globals: { console: "readonly", process: "readonly" } },
   },
 );
+// test: this PR must not be mergeable
