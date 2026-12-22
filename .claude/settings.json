@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/CLAUDE.md)",
+      "Edit(/SPEC.md)",
+      "Edit(/.claude/settings.json)",
+      "Edit(eslint.config.*)",
+      "Edit(.eslintrc*)",
+      "Edit(tsconfig*.json)",
+      "Edit(.dependency-cruiser*)",
+      "Edit(dependency-cruiser*)",
+      "Edit(knip*)",
+      "Edit(.knip*)",
+      "Edit(jscpd*)",
+      "Edit(.jscpd*)",
+      "Edit(stryker*)",
+      "Edit(.stryker.*)",
+      "Bash(gh api *rulesets*)",
+      "Bash(gh api *Ruleset*)",
+      "Bash(curl *rulesets*)",
+      "PowerShell(gh api *rulesets*)",
+      "PowerShell(Invoke-RestMethod *rulesets*)",
+      "PowerShell(Invoke-WebRequest *rulesets*)"
+    ]
+  }
+}

@@ -20,8 +20,9 @@ const mergeBase = git("merge-base", "HEAD", head).trim();
 
 const topLevel = (commit) =>
   list("ls-tree", "-z", commit).map((entry) => {
-    const [mode, , , name] = entry.split(/[ \t]/);
-    return { name, isFile: mode.startsWith("100") };
+    const [info, name] = entry.split("\t");
+    // Mode 100 is a plain file. Folders, symlinks and submodules all count as folders.
+    return { name, isFile: info.startsWith("100") };
   });
 
 // The first word of each line in the folder listing in SPEC.md section 2.
