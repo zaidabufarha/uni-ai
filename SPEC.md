@@ -43,9 +43,9 @@ app/        pages and layouts
 actions/    every write
 queries/    every read. *.query.ts takes the current transaction, *.read.ts opens one
 rules/      pure functions
-assistant/  tools, prompt, SQL guard, Decision 2
+assistant/  tools, prompt, Decision 2
 ui/         buttons, inputs, cards, dialogs
-db/         generated types, withActor, sessions, setup scripts
+db/         generated types, withActor, sessions, SQL guard, setup scripts
 examples/   approved worked examples
 supabase/   Supabase config, migrations, seed
 env.ts      every environment variable, parsed with Zod
@@ -243,7 +243,7 @@ A class in progress counts as a met prerequisite, and the enrollment is marked c
 - While anyone eligible is waiting, a freed seat goes to them. Direct registration is refused and offers the waitlist.
 - Promotion is its own transaction. Pick a candidate without a lock, lock that student, lock the section, check everything again. If they no longer qualify, skip them and record why.
 - It runs after every drop, capacity change and conditional failure. A daily job catches anything missed.
-- Promotion stops when the term starts.
+- Promotion ignores the registration window and stops when the term starts. From then on, waiting entries no longer hold a seat.
 - Students see their position and how many people ahead of them need it to graduate.
 
 ### Windows and reserved seats
