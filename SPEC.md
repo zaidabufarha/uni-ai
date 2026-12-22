@@ -126,7 +126,7 @@ Every table has RLS on, an audit trigger, and `created_at`. Nothing academic is 
 | `students` | Person, major. This is the row we lock |
 | `credit_exceptions` | Student, term, new minimum or maximum, by whom, reason |
 | `terms` | Type (fall, spring, summer), dates, registration windows, minimum and maximum credits, status |
-| `courses`, `prerequisites` | Catalog, and "needs X with at least grade Y" |
+| `courses`, `prerequisites` | Catalog, and "needs X" |
 | `sections`, `meetings` | Course, term, capacity, `seats_taken`; days, times, room |
 | `section_staff` | Instructor or TA for a section |
 | `seat_reservations` | Seats held for a group until a date |
@@ -135,7 +135,7 @@ Every table has RLS on, an audit trigger, and `created_at`. Nothing academic is 
 | `holds` | Who, by whom, reason |
 | `record_corrections` | Proposed change, proposer, decision, decided by |
 | `degree_rules` | Requirements per major, as data |
-| `assignments`, `extensions` | Weight, due date, late policy, file types; per-student due dates |
+| `assignments`, `extensions` | Weight, due date, file types; per-student due dates |
 | `submissions` | Version, storage path, submitted at |
 | `scores` | Score, rubric, feedback, released at |
 | `announcements` | Section, text |
@@ -216,9 +216,8 @@ One transaction per class:
 | Summer | 3 | 9 |
 
 - **Maximum:** blocks registration.
-- **Minimum:** cannot block registration, since everyone starts at zero. While the window is open, being under it shows a warning. Once the window closes, a drop that would take someone below it is blocked.
+- **Minimum:** never blocks anything. While registration is open, being under it shows a warning. After that, anyone under it is listed for the registrar.
 - Dropping every summer class is allowed, because summer is optional.
-- Anyone still under the minimum when the term starts, for any reason, is listed for the registrar.
 - A registrar can set a different minimum or maximum for one student and term, with a reason.
 
 ### Instructor adds a student
@@ -228,15 +227,15 @@ One transaction per class:
 - **Can skip:** prerequisites, with a reason, and the registration window.
 - **Cannot skip:** holds, time conflicts, maximum credits and capacity. The result names what is in the way. A registrar can override holds, set a credit exception, and raise capacity.
 - **Full section:** offers the waitlist, and the skipped prerequisite carries over.
-- The student gets a notice, and can drop the class as usual.
+- The student gets a notice, and can drop the class while registration is open.
 
 ### Conditional enrollment
 
 A class in progress counts as a met prerequisite, and the enrollment is marked conditional on it.
 
-- Final grade meets the prerequisite's minimum: the condition clears.
-- Below the minimum, before the term starts: the enrollment is dropped and the seat goes to the waitlist.
-- Below the minimum after the term starts, or no grade by then: keep the seat and flag it to the instructor.
+- D or better: the condition clears.
+- F, before the term starts: the enrollment is dropped and the seat goes to the waitlist.
+- F after the term starts, or no grade by then: keep the seat and flag it to the instructor.
 
 ### Waitlist
 
@@ -244,11 +243,14 @@ A class in progress counts as a met prerequisite, and the enrollment is marked c
 - While anyone eligible is waiting, a freed seat goes to them. Direct registration is refused and offers the waitlist.
 - Promotion is its own transaction. Pick a candidate without a lock, lock that student, lock the section, check everything again. If they no longer qualify, skip them and record why.
 - It runs after every drop, capacity change and conditional failure. A daily job catches anything missed.
+- Promotion stops when the term starts.
 - Students see their position and how many people ahead of them need it to graduate.
 
 ### Windows and reserved seats
 
-Windows open by credits earned. Reserved seats count as taken for everyone outside the group until the release date.
+Windows open by credits earned. Students drop and swap only while registration is open. After that, only a registrar can do it for them.
+
+Reserved seats count as taken for everyone outside the group until the release date.
 
 ### Corrections to past records
 
@@ -268,7 +270,7 @@ Pure functions in `rules/`. The UI and the assistant both use them.
 | `buildSchedules` | Which combinations fit? Returns the best 3, with the reasons |
 | `explainBlock` | Why can't I register, and who can fix it? |
 
-Degree rules are data: all of a list, N of a list, N credits from a group, at most N at a level, and a minimum grade. A course counts toward one requirement unless a rule says it may be shared. Seed three fictional majors: Computer Science, Statistics and Business.
+Degree rules are data, of three kinds only: all of a list, N of a list, and N credits from a group. A course counts toward one requirement unless a rule says it may be shared. Seed three fictional majors: Computer Science, Statistics and Business.
 
 `buildSchedules` has a limit on combinations tried, and says so if it hits it.
 
@@ -283,25 +285,24 @@ These become tests in `examples/`. **The project lead approves them before phase
 | 3 | Example 1, 5 credits left, target 3.5 | Needs a **3.66** average |
 | 4 | Example 1, 5 credits left, target 3.9 | **Impossible**: needs 4.86 |
 | 5 | Assignments 40% at 85, midterm 25% at 78, final 35%, target 80 | Needs **75.8** on the final, rounded up |
-| 6 | Score 90, 10% of the score lost per started day, 25 hours late | 2 days, so **72** |
+| 6 | Nothing submitted by the deadline, no extension | Score **0**, uploads closed |
 | 7 | One class ends 11:00, another starts 11:00 | **No conflict** |
-| 8 | "2 of STAT 210, MATH 221, CS 330, CS 340, CS 350, at most one at 200 level", has STAT 210 and MATH 221 | Only one counts. **1 left**, at 300 level |
+| 8 | "Any 2 of CS 330, CS 340, CS 350", has CS 330 | **1 left** |
 | 9 | CS 340 is in both the core and an elective list | Counts **once**, in the core |
 | 10 | CS 301 needs CS 201, student is taking CS 201 now | Registers, **conditional** |
 | 11 | CS 301 needs CS 201, no record of it | **Blocked**. Names the section's instructor and the registrar |
 | 12 | Same as 11, instructor adds them, skipping the prerequisite | **Enrolled**, with the instructor and reason recorded |
-| 13 | D in CS 201, CS 301 sets no minimum | **Registers**, and CS 201's credits count |
-| 14 | D in CS 201, a course needs at least C in it | **Blocked**: "You got a D in CS 201, and this needs a C" |
+| 13 | D in CS 201, CS 301 needs it | **Registers** |
+| 14 | F in CS 201, CS 301 needs it | **Blocked**: "You got an F in CS 201" |
 | 15 | 3-credit class: C the first time, B on the retake | B counts. **3.0** over 3 credits, not 6 |
 | 16 | 3-credit class: B the first time, D on the retake | **B still counts** |
-| 17 | Fall, window closed, 12 credits, drops a 3-credit class | **Blocked**: goes below 12. Names the registrar |
-| 18 | Same as 17, with an exception to 9 | **Dropped** |
+| 17 | Registration closed, student drops a class | **Blocked**. Names the registrar |
+| 18 | Registration open, student drops to 9 credits in fall | **Dropped**, with a warning that the minimum is 12 |
 
 ## 9. Coursework
 
 - **Files** sit in a private bucket. Links are signed and expire in 5 minutes. Limits: 25 MB, and only the types the assignment allows. Every resubmission is kept.
-- **Deadlines** use server time. An extension updates the student's homepage and calendar feed.
-- **Late policy** is set per assignment and applied by code.
+- **Deadlines** use server time. Uploads close at the deadline, and a missing submission scores 0. There is no late work. An extension reopens uploads for that student. An extension updates the student's homepage and calendar feed.
 - **Grading screen:** the submission on the left, rubric, score and feedback on the right, and a key for the next student.
 - **Scores are drafts until released.** Release is for the whole class at once.
 - **Final grades** are calculated from weights, reviewed, then submitted once and locked. Submitting settles conditional enrollments.
@@ -496,9 +497,9 @@ Each phase merges before the next starts. Tasks inside a phase can run in parall
 |---|---|
 | Grade scale | 4.0, A to D with plus and minus, then F. No A+ or D- |
 | Retakes | The best attempt counts, for the average and for prerequisites. Credits count once. Every attempt stays on the transcript |
-| Lowest passing grade | D. It earns the credits and meets prerequisites, unless a course sets a higher minimum |
-| Dropping a class | Allowed until the term's drop date, then registrar only |
-| Late penalty | A percentage of the score, per started day |
+| Lowest passing grade | D. It earns the credits and always meets prerequisites |
+| Dropping a class | Dropping and swapping are allowed while registration is open, then registrar only |
+| Late work | Not accepted. Uploads close at the deadline |
 | Assistant chat history | Kept while the tab is open, not stored |
 
 **What the project lead supplies:** a GitHub repo, a Vercel account with Supabase added, a Google AI Studio key, and Decision 2 access. Keys go in environment variables, never in chat or the repo.
