@@ -1,7 +1,7 @@
 name: Mutation
 on:
   push:
-    paths: ["rules/**", "actions/**"]
+    paths: ["rules/**", "actions/define-action*.ts", "actions/**/*.authorize*.ts"]
 permissions:
   contents: read
 jobs:

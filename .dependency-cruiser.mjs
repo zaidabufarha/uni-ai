@@ -39,7 +39,20 @@ export default {
       comment: "Only withActor() in db/ opens a connection.",
       severity: "error",
       from: { pathNot: "^db/" },
-      to: { path: "(^|node_modules/)(pg|postgres|postgres\\.js)(/|$)" },
+      to: { path: "(^|node_modules/)(pg|postgres|postgres\\.js|@supabase)(/|$)" },
+    },
+    {
+      name: "only-known-folders",
+      comment: "Code outside the folders in MAY_IMPORT cannot import them, so a new folder cannot dodge the rules.",
+      severity: "error",
+      from: { pathNot: `^(${[...Object.keys(MAY_IMPORT), "examples", "e2e"].join("|")})/` },
+      to: { path: `^(${Object.keys(MAY_IMPORT).join("|")})/` },
+    },
+    {
+      name: "examples-test-rules-only",
+      severity: "error",
+      from: { path: "^(examples|e2e)/" },
+      to: { path: "^(app|actions|queries|assistant|ui|db)/" },
     },
   ],
   options: {

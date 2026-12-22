@@ -4,7 +4,8 @@ process.env.FAST_CHECK_RUNS = "50";
 export default {
   testRunner: "vitest",
   plugins: ["@stryker-mutator/vitest-runner"],
-  mutate: ["{rules,actions}/**/*.ts", "!**/*.test.ts"],
+  // Permission code in actions/ lives in these files. mutation.yml lists the same paths.
+  mutate: ["rules/**/*.ts", "actions/define-action.ts", "actions/**/*.authorize.ts", "!**/*.test.ts"],
   ignorePatterns: [".next", "design", "playwright-report", "test-results"],
   reporters: ["clear-text", "progress", "html"],
   thresholds: { high: 95, low: 90, break: 90 },

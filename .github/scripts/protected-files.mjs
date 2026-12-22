@@ -7,11 +7,13 @@ const PROTECTED = [
   /^(examples|\.github)\//,
   /(^|\/)(\.eslintrc|eslint\.config\.|tsconfig[^/]*\.json$)/,
   /(^|\/)\.?(stryker|knip|jscpd|dependency-cruiser)[^/]*$/,
+  /(^|\/)(vitest\.(config|setup)|playwright\.config|postcss\.config)\.[^/]+$/,
+  /^pnpm-workspace\.yaml$/,
 ];
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
-const dependencies = (json) => {
-  const { dependencies, devDependencies, optionalDependencies, peerDependencies } = JSON.parse(json);
+const dependencies = (manifest) => {
+  const { dependencies, devDependencies, optionalDependencies, peerDependencies } = manifest;
   return Object.keys({ ...dependencies, ...devDependencies, ...optionalDependencies, ...peerDependencies });
 };
 
@@ -24,12 +26,19 @@ const changed = git("diff", "--name-only", "--no-renames", "-z", mergeBase, "HEA
 const files = changed.filter((file) => PROTECTED.some((pattern) => pattern.test(file)));
 
 const hadPackageJson = git("ls-tree", "--name-only", mergeBase, "package.json").trim() !== "";
-const before = new Set(hadPackageJson ? dependencies(git("show", `${mergeBase}:package.json`)) : []);
-const added = dependencies(readFileSync("package.json", "utf8")).filter((name) => !before.has(name));
+const before = hadPackageJson ? JSON.parse(git("show", `${mergeBase}:package.json`)) : {};
+const after = JSON.parse(readFileSync("package.json", "utf8"));
+
+const known = new Set(dependencies(before));
+const added = dependencies(after).filter((name) => !known.has(name));
+const scripts = Object.keys({ ...before.scripts, ...after.scripts }).filter(
+  (name) => before.scripts?.[name] !== after.scripts?.[name],
+);
 
 for (const file of files) console.error(`Protected file changed: ${file}`);
 for (const name of added) console.error(`New dependency: ${name}`);
-if (files.length + added.length > 0) {
+for (const name of scripts) console.error(`package.json script changed: ${name}`);
+if (files.length + added.length + scripts.length > 0) {
   console.error("These need the project lead's approval. See CLAUDE.md.");
   process.exitCode = 1;
 }
